@@ -13,7 +13,7 @@ be updated for each new release. This script automates that boring process.
 TODO: The sublime_text version range should be extracted from JSON.
 """
 
-from typing import Dict, Any, List
+from typing import Any
 import functools
 import json
 import pathlib
@@ -74,8 +74,8 @@ def translate_release_asset(
     sublime_text_version_range: str,
     tag_name: str,
     date: str,
-    asset: Dict[str, Any]
-) -> Dict[str, Any]:
+    asset: dict[str, Any]
+) -> dict[str, Any]:
     """
     Convert GitHub asset JSON into a Package Control repository entry JSON.
     """
@@ -93,7 +93,7 @@ def translate_release_asset(
     }
 
 
-def package_name(package: Dict[str, Any]) -> str:
+def package_name(package: dict[str, Any]) -> str:
     """
     Name of a package entry. Package Control falls back to the last segment
     of the details URL when an entry has no name.
@@ -103,7 +103,7 @@ def package_name(package: Dict[str, Any]) -> str:
     return package["details"].rstrip("/").rsplit("/", 1)[-1]
 
 
-def update_package(package: Dict[str, Any], payload: Dict[str, str]) -> None:
+def update_package(package: dict[str, Any], payload: dict[str, str]) -> None:
     """
     Update an existing Package Control repository package entry.
     """
@@ -112,8 +112,8 @@ def update_package(package: Dict[str, Any], payload: Dict[str, str]) -> None:
 
 
 def create_package(
-    repository: Dict[str, Any],
-    payload: Dict[str, str]
+    repository: dict[str, Any],
+    payload: dict[str, str]
 ) -> None:
     """
     Create a new Package Control repository package entry.
@@ -127,7 +127,7 @@ def create_package(
             continue
         index_to_insert = index
         break
-    new_package = {"name": name}  # type: Dict[str, Any]
+    new_package: dict[str, Any] = {"name": name}
     packages.insert(index_to_insert, new_package)
     update_package(new_package, payload)
 
@@ -141,9 +141,75 @@ def set_workflow_output(**kwargs: str) -> None:
         print("::set-output name={}::{}".format(key, value))
 
 
-def fetch_release_assets(assets_url: str) -> List[Dict[str, Any]]:
+def fetch_release_assets(assets_url: str) -> list[dict[str, Any]]:
     with urllib.request.urlopen(assets_url) as response:
         return json.loads(response.read())
+
+
+def released_version(package: dict[str, Any]) -> str | None:
+    """
+    The version of a package entry that is currently released, or None when
+    the entry has no single version (for example, it releases from tags).
+    """
+    versions = {release.get("version") for release in package.get("releases", [])}
+    if len(versions) == 1:
+        return versions.pop()
+    return None
+
+
+def fetch_releases(assets_url: str) -> list[dict[str, Any]]:
+    """
+    All releases of the repository the release with the given assets URL is
+    in, newest first. The assets URL is of the form
+    https://api.github.com/repos/OWNER/REPO/releases/ID/assets.
+    """
+    releases_url = assets_url.rsplit("/", 2)[0]
+    releases: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        url = "{}?per_page=100&page={}".format(releases_url, page)
+        with urllib.request.urlopen(url) as response:
+            batch = json.loads(response.read())
+        releases.extend(batch)
+        if len(batch) < 100:
+            return releases
+        page += 1
+
+
+def changes_since(
+    details: str,
+    assets_url: str,
+    previous_version: str,
+    tag_name: str,
+    body: str
+) -> str:
+    """
+    The release notes of every release after `previous_version` up to and
+    including `tag_name`. A release's own notes only cover the changes since
+    the release before it, which isn't the released version when PRs for
+    releases in between weren't merged.
+    """
+    in_range: list[dict[str, Any]] = []
+    found_new = False
+    for release in fetch_releases(assets_url):
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        tag = release["tag_name"]
+        if tag == tag_name:
+            found_new = True
+        elif tag == previous_version:
+            break
+        if found_new:
+            in_range.append(release)
+    else:
+        # The released version isn't among the releases, so there's no range.
+        return body
+    if len(in_range) <= 1:
+        return body
+    sections = ["# {}\n\n{}".format(release["tag_name"], release["body"] or "") for release in in_range]
+    sections.append("**Full changelog since the released version**: {}/compare/{}...{}".format(
+        details.rstrip("/"), previous_version, tag_name))
+    return "\n\n".join(sections)
 
 
 def main() -> None:
@@ -166,8 +232,10 @@ def main() -> None:
         repository = json.load(fp)
     name = payload["name"]
     found = False
+    previous_version: str | None = None
     for package in repository["packages"]:
         if package_name(package) == name:
+            previous_version = released_version(package)
             update_package(package, payload)
             found = True
             break
@@ -176,6 +244,8 @@ def main() -> None:
     with repository_path.open("w") as fp:
         json.dump(repository, fp, indent="\t")
         fp.write("\n")
+    if previous_version and previous_version != tag_name:
+        body = changes_since(payload["details"], release["assets_url"], previous_version, tag_name, body)
     commit_title = "Update {}".format(name) if found else "Add {}".format(name)
     set_workflow_output(
         commit_message="{}\n\n{}".format(commit_title, body),
