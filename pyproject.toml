@@ -1,0 +1,58 @@
+[project]
+name = "lsp-repository"
+version = "1.0.0"
+# auto-update-repository.py runs with the system Python of the ubuntu-latest GitHub runner.
+requires-python = ">=3.12"
+
+[dependency-groups]
+lint = [
+    "basedpyright==1.40.2",
+    "ruff==0.17.6",
+]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.tox]
+requires = ["tox>=4.22"]
+env_list = ["py3"]
+no_package = true
+
+[tool.tox.env_run_base]
+dependency_groups = ["lint"]
+# Lets basedpyright and ruff report problems as GitHub annotations in CI.
+pass_env = ["GITHUB_ACTIONS", "RUFF_OUTPUT_FORMAT"]
+# Run all commands even if one fails, so that every problem is reported. The run still fails.
+ignore_errors = true
+commands = [
+    ["basedpyright", "--pythonpath", "{env_python}"],
+    ["ruff", "check"],
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "preserve"
+
+[tool.ruff.lint]
+# Refer to https://docs.astral.sh/ruff/rules/
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+    "I",  # isort
+    "UP",  # pyupgrade
+    "B",  # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+]
+
+[tool.ruff.lint.isort]
+case-sensitive = false
+force-single-line = true
+from-first = true
+no-sections = true
+order-by-type = false

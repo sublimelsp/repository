@@ -138,7 +138,7 @@ def set_workflow_output(**kwargs: str) -> None:
         value = value.replace("%", "%25")
         value = value.replace("\n", "%0A")
         value = value.replace("\r", "%0D")
-        print("::set-output name={}::{}".format(key, value))
+        print(f"::set-output name={key}::{value}")
 
 
 def fetch_release_assets(assets_url: str) -> list[dict[str, Any]]:
@@ -167,7 +167,7 @@ def fetch_releases(assets_url: str) -> list[dict[str, Any]]:
     releases: list[dict[str, Any]] = []
     page = 1
     while True:
-        url = "{}?per_page=100&page={}".format(releases_url, page)
+        url = f"{releases_url}?per_page=100&page={page}"
         with urllib.request.urlopen(url) as response:
             batch = json.loads(response.read())
         releases.extend(batch)
@@ -246,9 +246,9 @@ def main() -> None:
         fp.write("\n")
     if previous_version and previous_version != tag_name:
         body = changes_since(payload["details"], release["assets_url"], previous_version, tag_name, body)
-    commit_title = "Update {}".format(name) if found else "Add {}".format(name)
+    commit_title = f"Update {name}" if found else f"Add {name}"
     set_workflow_output(
-        commit_message="{}\n\n{}".format(commit_title, body),
+        commit_message=f"{commit_title}\n\n{body}",
         pr_title=commit_title,
         pr_body="## Repo link\n{}\n\n## Release body\n{}".format(
             payload["details"], body)
