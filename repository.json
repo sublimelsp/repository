@@ -997,7 +997,7 @@
 		},
 		{
 			"details": "https://github.com/sublimelsp/LSP-relay",
-			"name": "LSP-Relay",
+			"name": "LSP-relay",
 			"labels": [
 				"lsp",
 				"relay",
