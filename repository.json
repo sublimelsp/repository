@@ -496,7 +496,6 @@
 		},
 		{
 			"details": "https://github.com/JGJP/LSP-goto",
-			"name": "LSP-goto",
 			"labels": [
 				"lsp",
 				"navigation",
