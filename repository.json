@@ -495,6 +495,20 @@
 			]
 		},
 		{
+			"details": "https://github.com/JGJP/LSP-goto",
+			"labels": [
+				"lsp",
+				"navigation",
+				"comments"
+			],
+			"releases": [
+				{
+					"sublime_text": ">=4148",
+					"tags": true
+				}
+			]
+		},
+		{
 			"details": "https://github.com/sublimelsp/LSP-graphql",
 			"name": "LSP-graphql",
 			"labels": [
